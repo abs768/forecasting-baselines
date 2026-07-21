@@ -1,0 +1,10 @@
+numpy<2
+pandas>=2.0
+scikit-learn>=1.3
+torch>=2.0
+pyarrow>=14.0
+pytest>=8.0
+# optional; the XGBoost model falls back to sklearn HistGradientBoosting if absent
+xgboost>=2.0
+# only needed to refetch real data (yfinance + FRED)
+yfinance>=0.2.40
