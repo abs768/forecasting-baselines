@@ -1,5 +1,7 @@
 # Financial Forecasting — Baseline Comparison
 
+**▶ [Live results site](https://abs768.github.io/forecasting-baselines/)** — the report below, rendered and rebuilt from `reports/summary.md` on every run.
+
 A **leakage-safe, walk-forward** benchmark that pits a next-day price forecaster
 against honest baselines: naive random-walk, moving-average, linear (Ridge),
 gradient-boosted trees (XGBoost), and an LSTM. Real data — 20 equities over
