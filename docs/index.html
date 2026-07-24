@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>forecasting-baselines — the random walk is not beaten</title>
+<meta name="description" content="A leakage-safe, walk-forward benchmark of naive, moving-average, Ridge, XGBoost and LSTM models for next-day equity forecasting. The honest result: none of them beat the random walk on RMSE.">
+<meta name="author" content="abs768">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The random walk is not beaten">
+<meta property="og:description" content="20 equities, 2009–2025, walk-forward over 6 folds. No model lowers next-day RMSE below 'tomorrow = today' — and that is the correct result.">
+<style>
+
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff;
+    --fg: #14161a;
+    --muted: #5b6470;
+    --card: #f6f7f9;
+    --border: rgba(20,22,26,.10);
+    --accent: #0a58ca;
+    --accent2: #12b981;
+    --hero1: #0b1020;
+    --hero2: #16203a;
+    --maxw: 1080px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0d12; --fg: #e8eaee; --muted: #99a1ad; --card: #14171e;
+      --border: rgba(255,255,255,.09); --accent: #6ca8ff; --accent2: #34d39e;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 22px; }
+
+  /* nav */
+  nav.top {
+    position: sticky; top: 0; z-index: 20;
+    backdrop-filter: saturate(180%) blur(12px);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    border-bottom: 1px solid var(--border);
+  }
+  nav.top .wrap { display: flex; align-items: center; gap: 20px; height: 58px; }
+  nav.top .brand { font-weight: 700; letter-spacing: -.02em; margin-right: auto; }
+  nav.top .brand span { color: var(--accent2); }
+  nav.top a { color: var(--muted); text-decoration: none; font-size: .95rem; }
+  nav.top a:hover { color: var(--fg); }
+  nav.top .cta { color: var(--fg); border: 1px solid var(--border);
+    padding: 6px 14px; border-radius: 8px; }
+  nav.top .links { display: flex; gap: 20px; align-items: center; }
+  @media (max-width: 720px) { nav.top .links .hideable { display: none; } }
+
+  /* hero */
+  header.hero {
+    background: radial-gradient(1200px 500px at 70% -10%, rgba(52,211,158,.16), transparent 60%),
+                linear-gradient(160deg, var(--hero1), var(--hero2));
+    color: #eef2f8; border-bottom: 1px solid var(--border);
+    padding: 72px 0 64px;
+  }
+  .hero-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 44px; align-items: center; }
+  @media (max-width: 860px) { .hero-grid { grid-template-columns: 1fr; gap: 30px; } }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .badge { font-size: .78rem; padding: 4px 10px; border-radius: 999px;
+    background: rgba(255,255,255,.09); color: #cdd6e4; border: 1px solid rgba(255,255,255,.12); }
+  h1 { font-size: clamp(2rem, 4.4vw, 3rem); line-height: 1.08; letter-spacing: -.03em;
+    margin: 0 0 .5em; color: #fff; }
+  .hero p.lead { font-size: 1.12rem; color: #c3ccd9; margin: 0 0 1.6em; max-width: 34em; }
+  .hero .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+    padding: 11px 20px; border-radius: 10px; font-weight: 600; font-size: .96rem; }
+  .btn.primary { background: var(--accent2); color: #04150e; }
+  .btn.ghost { background: rgba(255,255,255,.06); color: #eef2f8; border: 1px solid rgba(255,255,255,.16); }
+  .btn:hover { transform: translateY(-1px); }
+  .hero figure { margin: 0; }
+  .hero figure img { width: 100%; border-radius: 14px; display: block;
+    box-shadow: 0 24px 60px rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.1); }
+  .hero figcaption { color: #9aa6ba; font-size: .82rem; text-align: center; margin-top: .8em; }
+
+  /* sections */
+  section { padding: 64px 0; border-bottom: 1px solid var(--border); }
+  .eyebrow { text-transform: uppercase; letter-spacing: .14em; font-size: .74rem;
+    font-weight: 700; color: var(--accent2); margin: 0 0 .5em; }
+  h2 { font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -.02em; margin: 0 0 .4em; }
+  section > .wrap > p.sub { color: var(--muted); max-width: 44em; margin: 0 0 2em; }
+
+  /* claim cards */
+  .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  @media (max-width: 720px) { .cards { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 22px 22px 20px; }
+  .card .k { font-size: 1.9rem; font-weight: 800; letter-spacing: -.02em; color: var(--accent2); }
+  .card h3 { margin: .3em 0 .3em; font-size: 1.06rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .93rem; }
+
+  /* comparison */
+  .two { display: grid; grid-template-columns: 1.15fr .85fr; gap: 34px; align-items: center; }
+  @media (max-width: 820px) { .two { grid-template-columns: 1fr; } }
+  .two img { width: 100%; border-radius: 12px; border: 1px solid var(--border); display: block; background:#fff; }
+  table { width: 100%; border-collapse: collapse; font-size: .93rem; margin: 0 0 1.2em; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; }
+  td.c, th.c { text-align: center; }
+  .tag-good { color: var(--accent2); font-weight: 700; }
+  .tag-bad { color: #e0803a; font-weight: 700; }
+  .finding { background: var(--card); border-left: 3px solid var(--accent2);
+    padding: 14px 18px; border-radius: 0 10px 10px 0; color: var(--fg); font-size: .95rem; }
+
+  /* demo grid */
+  .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 820px) { .gallery { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 480px) { .gallery { grid-template-columns: 1fr; } }
+  .shot { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .shot img { width: 100%; display: block; aspect-ratio: 16/9; object-fit: cover; background:#0b0d12; }
+  .shot .cap { padding: 10px 12px; font-size: .84rem; color: var(--muted); }
+  .shot .cap b { color: var(--fg); font-weight: 600; }
+
+  /* pipeline */
+  .pipe { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+  .stage { flex: 1 1 160px; background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px; }
+  .stage .n { font-size: .72rem; color: var(--accent2); font-weight: 700; letter-spacing:.08em; }
+  .stage b { display: block; margin: 4px 0 3px; font-size: .98rem; }
+  .stage span { color: var(--muted); font-size: .85rem; }
+  .arrow { align-self: center; color: var(--muted); font-size: 1.2rem; }
+  @media (max-width: 720px) { .arrow { display: none; } }
+
+  /* honesty */
+  .honest { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 26px; }
+  .honest ul { margin: 0; padding-left: 1.2em; }
+  .honest li { margin: .55em 0; color: var(--fg); }
+  .honest li b { color: var(--fg); }
+
+  /* stack + footer */
+  .stack { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 12px; font-size: .88rem; color: var(--fg); }
+  footer { padding: 40px 0 64px; color: var(--muted); font-size: .92rem; }
+  footer a { color: var(--muted); }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; }
+
+</style>
+</head>
+<body>
+
+<nav class="top">
+  <div class="wrap">
+    <div class="brand">forecasting<span>-baselines</span></div>
+    <div class="links">
+      <a class="hideable" href="#results">Results</a>
+      <a class="hideable" href="#method">Method</a>
+      <a class="hideable" href="#run">Run it</a>
+      <a class="cta" href="https://github.com/abs768/forecasting-baselines">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="badges">
+        <span class="badge">Walk-forward</span>
+        <span class="badge">Leakage-safe</span>
+        <span class="badge">Real market data</span>
+        <span class="badge">20 equities · 2009–2025</span>
+      </div>
+      <h1>The random walk is not beaten.</h1>
+      <p class="lead">
+        Five models — naive, moving average, Ridge, XGBoost, LSTM — benchmarked on
+        79,249 rows of real daily equity data across 6 expanding
+        walk-forward folds. None of them lower next-day RMSE below
+        <em>tomorrow&nbsp;=&nbsp;today</em>. That is the expected, correct result for
+        near-efficient prices, and reporting it is the point.
+      </p>
+      <div class="actions">
+        <a class="btn primary" href="#results">See the numbers ↓</a>
+        <a class="btn ghost" href="https://github.com/abs768/forecasting-baselines">Read the code</a>
+      </div>
+    </div>
+    <div>
+      <div class="cards">
+        <div class="card"><div class="k">79,249</div><h3>Rows scored</h3>
+          <p>20 equities, 2009–2025, from yfinance and FRED.</p></div>
+        <div class="card"><div class="k">6</div><h3>Walk-forward folds</h3>
+          <p>Training data is always strictly before the scored days — enforced by a test.</p></div>
+        <div class="card"><div class="k">5</div><h3>Models compared</h3>
+          <p>Two honest baselines before any learned model is allowed to claim a win.</p></div>
+        <div class="card"><div class="k">51.9%</div><h3>Best directional accuracy</h3>
+          <p>Above chance — where the predictive value actually shows up.</p></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="wrap" style="padding:44px 22px 0" id="results">
+  <div class="finding">
+    <b>The headline finding is a negative result.</b> A tuned number that will not
+    reproduce is worth less than a benchmark that says plainly which models fail and
+    why. The linear model <em>matches</em> naive on RMSE while reaching above-chance
+    directional accuracy — that gap is the interesting part, not a leaderboard win.
+  </div>
+</section>
+
+  <section class="wrap" style="padding:38px 22px 8px">
+    <h2>Walk-forward results (averaged across folds)</h2>
+    <p style="color:var(--muted);max-width:60em">Every model, scored on data it never saw during training. <code>RMSE vs naive</code> is the only column that matters: positive means the model beat the random walk.</p>
+    <table>
+<thead><tr>
+<th>Model</th>
+<th class="c">RMSE</th>
+<th class="c">MAE</th>
+<th class="c">SMAPE%</th>
+<th class="c">Dir. acc</th>
+<th class="c">RMSE vs naive</th>
+</tr></thead><tbody>
+<tr>
+<td><b>naive</b></td>
+<td class="c">2.410</td>
+<td class="c">1.355</td>
+<td class="c">1.20</td>
+<td class="c">0.0%</td>
+<td class="c">+0.00%</td>
+</tr>
+<tr>
+<td>linear</td>
+<td class="c">2.414</td>
+<td class="c">1.355</td>
+<td class="c">1.20</td>
+<td class="c">51.9%</td>
+<td class="c"><span class="tag-bad">-0.17%</span></td>
+</tr>
+<tr>
+<td>lstm</td>
+<td class="c">2.493</td>
+<td class="c">1.404</td>
+<td class="c">1.24</td>
+<td class="c">48.7%</td>
+<td class="c"><span class="tag-bad">-3.46%</span></td>
+</tr>
+<tr>
+<td>xgboost</td>
+<td class="c">2.693</td>
+<td class="c">1.582</td>
+<td class="c">1.38</td>
+<td class="c">51.3%</td>
+<td class="c"><span class="tag-bad">-11.75%</span></td>
+</tr>
+<tr>
+<td>moving_avg</td>
+<td class="c">3.509</td>
+<td class="c">2.047</td>
+<td class="c">1.80</td>
+<td class="c">50.6%</td>
+<td class="c"><span class="tag-bad">-45.63%</span></td>
+</tr>
+</tbody></table>
+  </section>
+  <section class="wrap" style="padding:38px 22px 8px">
+    <h2>By volatility regime (RMSE vs naive)</h2>
+    <p style="color:var(--muted);max-width:60em">The same comparison split by market regime. Learned models degrade faster than the benchmark when volatility rises.</p>
+    <table>
+<thead><tr>
+<th>Model</th>
+<th class="c">Low-vol</th>
+<th class="c">High-vol</th>
+</tr></thead><tbody>
+<tr>
+<td><b>naive</b></td>
+<td class="c">+0.00%</td>
+<td class="c">+0.00%</td>
+</tr>
+<tr>
+<td>linear</td>
+<td class="c"><span class="tag-bad">-0.13%</span></td>
+<td class="c"><span class="tag-bad">-0.30%</span></td>
+</tr>
+<tr>
+<td>lstm</td>
+<td class="c"><span class="tag-bad">-4.36%</span></td>
+<td class="c"><span class="tag-bad">-6.15%</span></td>
+</tr>
+<tr>
+<td>xgboost</td>
+<td class="c"><span class="tag-bad">-0.66%</span></td>
+<td class="c"><span class="tag-bad">-32.25%</span></td>
+</tr>
+<tr>
+<td>moving_avg</td>
+<td class="c"><span class="tag-bad">-33.73%</span></td>
+<td class="c"><span class="tag-bad">-54.96%</span></td>
+</tr>
+</tbody></table>
+  </section>
+  <section class="wrap" style="padding:38px 22px 8px">
+    <h2>Feature ablation (best learned model, RMSE change vs full set)</h2>
+    <p style="color:var(--muted);max-width:60em">Each feature group removed in turn. The deltas are within noise — no group is carrying the model.</p>
+    <table>
+<thead><tr>
+<th>Variant</th>
+<th class="c">RMSE</th>
+<th class="c">Δ vs full</th>
+</tr></thead><tbody>
+<tr>
+<td><b>full</b></td>
+<td class="c">2.414</td>
+<td class="c">+0.00%</td>
+</tr>
+<tr>
+<td>no_macro</td>
+<td class="c">2.413</td>
+<td class="c"><span class="tag-bad">-0.04%</span></td>
+</tr>
+<tr>
+<td>no_volatility</td>
+<td class="c">2.412</td>
+<td class="c"><span class="tag-bad">-0.08%</span></td>
+</tr>
+<tr>
+<td>no_momentum</td>
+<td class="c">2.412</td>
+<td class="c"><span class="tag-bad">-0.06%</span></td>
+</tr>
+</tbody></table>
+  </section>
+
+<section class="wrap" style="padding:38px 22px 8px" id="method">
+  <h2>Why it is built this way</h2>
+  <div class="honest">
+    <ul>
+      <li><b>No leakage.</b> Expanding-window walk-forward; training data is always
+          strictly before the scored days, and a test asserts it.</li>
+      <li><b>Honest baselines first.</b> Naive and moving-average are evaluated before
+          any learned model — you cannot claim a win without beating them.</li>
+      <li><b>A stationary target.</b> Models forecast next-day <em>return</em> and
+          reconstruct the price level, so RMSE is directly comparable to the random walk.</li>
+      <li><b>Diagnostics, not just a leaderboard.</b> Directional accuracy, a volatility
+          regime breakdown, and a feature ablation.</li>
+      <li><b>Reproducible.</b> This page is generated from
+          <code>reports/summary.md</code>, which is written by the benchmark itself.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap" style="padding:38px 22px 8px" id="run">
+  <h2>Run it yourself</h2>
+  <p style="color:var(--muted)">Two commands. The synthetic mode needs no network.</p>
+  <div class="stack">
+    <span class="chip"><code>pip install -r requirements.txt</code></span>
+    <span class="chip"><code>python -m src.forecast.run --synthetic</code></span>
+    <span class="chip"><code>pytest -q</code></span>
+  </div>
+  <p style="color:var(--muted);margin-top:1.4em">
+    Drop <code>--synthetic</code> to refetch the real panel from yfinance and FRED.
+  </p>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>Built by <a href="https://github.com/abs768">abs768</a> · generated from <code>reports/summary.md</code></div>
+    <div><a href="https://github.com/abs768/forecasting-baselines">Source</a> · <a href="https://abs768.github.io/">Portfolio</a></div>
+  </div>
+</footer>
+
+</body>
+</html>
